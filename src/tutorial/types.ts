@@ -3,7 +3,8 @@ import { UrlAnalysis } from "./UrlAnalyzer";
 
 export type AttackType = "login" | "fraud" | "malware" | "fake_page";
 
-export type PermissionKind = "mic" | "webcam" | "location" | "notification" | "clipboard" | "extension" | null;
+// What the person allowed or did that the tutorial explains in its own step.
+export type PermissionKind = "mic" | "webcam" | "location" | "notification" | "clipboard" | "extension" | "command" | "consent" | null;
 
 export type FindingKind = "password_form" | "cc_form" | "download_link" | "urgency_text" | "suspicious_link" | "brand_impersonation";
 
@@ -21,7 +22,7 @@ export type Detection = {
 
 export type StepTarget = "url_bar" | "element" | "none";
 
-export type StepIcon = "url" | "lock" | "form" | "card" | "clock" | "download" | "link" | "shield" | "permission" | "mic" | "webcam" | "location" | "clipboard" | "extension" | "done";
+export type StepIcon = "url" | "lock" | "form" | "card" | "clock" | "download" | "link" | "shield" | "permission" | "mic" | "webcam" | "location" | "clipboard" | "extension" | "command" | "consent" | "done";
 
 export type StepDefinition = {
 	titleKey: keyof StringCatalog;

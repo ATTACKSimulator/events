@@ -43,6 +43,10 @@ export type StringCatalog = {
 	perm_clipboard_body: string;
 	perm_extension_title: string;
 	perm_extension_body: string;
+	perm_command_title: string;
+	perm_command_body: string;
+	perm_consent_title: string;
+	perm_consent_body: string;
 	lesson_login_title: string;
 	lesson_login_body: string;
 	lesson_fraud_title: string;

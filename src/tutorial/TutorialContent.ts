@@ -23,6 +23,8 @@ const PERMISSION_STEPS: Record<Exclude<PermissionKind, null>, { titleKey: keyof 
 	notification: { titleKey: "perm_notification_title", bodyKey: "perm_notification_body", icon: "permission" },
 	clipboard: { titleKey: "perm_clipboard_title", bodyKey: "perm_clipboard_body", icon: "clipboard" },
 	extension: { titleKey: "perm_extension_title", bodyKey: "perm_extension_body", icon: "extension" },
+	command: { titleKey: "perm_command_title", bodyKey: "perm_command_body", icon: "command" },
+	consent: { titleKey: "perm_consent_title", bodyKey: "perm_consent_body", icon: "consent" },
 };
 
 const sortFindings = (findings: Finding[]): Finding[] => {
@@ -30,7 +32,9 @@ const sortFindings = (findings: Finding[]): Finding[] => {
 };
 
 const lessonStep = (detection: Detection): StepDefinition => {
-	if (detection.permissionKind) {
+	// A copied ClickFix command is malware the person was about to run, not
+	// access they granted: it gets the malware lesson.
+	if (detection.permissionKind && detection.type !== "malware") {
 		return { titleKey: "lesson_permission_title", bodyKey: "lesson_permission_body", target: "none", icon: "permission" };
 	}
 

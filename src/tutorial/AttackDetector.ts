@@ -2,7 +2,8 @@ import { claimedIdentity, ownsDomain } from "./Identity";
 import { AttackType, Detection, Finding, PermissionKind } from "./types";
 import { analyzeUrl, MULTI_PART_SUFFIXES } from "./UrlAnalyzer";
 
-const MALWARE_EVENTS = ["download_file_event", "file_opened", "file_open", "attachment_opened", "file_download"];
+// command_copied: the ClickFix command the person copied would have run malware.
+const MALWARE_EVENTS = ["download_file_event", "file_opened", "file_open", "attachment_opened", "file_download", "command_copied"];
 
 const PERMISSION_EVENTS: Record<string, PermissionKind> = {
 	"mic_accepted": "mic",
@@ -11,6 +12,8 @@ const PERMISSION_EVENTS: Record<string, PermissionKind> = {
 	"notification_accepted": "notification",
 	"clipboard_accepted": "clipboard",
 	"extension_installed": "extension",
+	"command_copied": "command",
+	"consent_granted": "consent",
 };
 
 // Phishing pages are usually sloppy clones: inputs outside of any <form>,
@@ -431,6 +434,10 @@ export const scanPage = (triggerEventName: string, doc: Document = document, dec
 
 		return { type, findings, permissionKind };
 	} catch {
-		return { type: "fake_page", findings: [], permissionKind: PERMISSION_EVENTS[triggerEventName] || null };
+		return {
+			type: MALWARE_EVENTS.indexOf(triggerEventName) !== -1 ? "malware" : "fake_page",
+			findings: [],
+			permissionKind: PERMISSION_EVENTS[triggerEventName] || null,
+		};
 	}
 };
