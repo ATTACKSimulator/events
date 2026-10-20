@@ -17,6 +17,7 @@ import Submit from "./events/Submit";
 import Webcam from "./events/Webcam";
 import Location from "./events/Location";
 import Clipboard from "./events/Clipboard";
+import CommandCopied from "./events/CommandCopied";
 
 import IEvent from "./intefaces/IEvent";
 
@@ -61,6 +62,7 @@ export class Manager {
 		"webcam_accepted": Webcam,
 		"location_accepted": Location,
 		"clipboard_accepted": Clipboard,
+		"command_copied": CommandCopied,
 	};
 	private readonly browserInfoPromise: Promise<BrowserInfo>;
 	private readonly campaignInfo: ICampaignInfo;
@@ -211,6 +213,10 @@ export class Manager {
 	 * @returns {string | null} - The type of the input element if found, otherwise null.
 	 */
 	private findType(activeEvent: IEvent, event?: Event): string | null {
+		if (activeEvent.typeOf) {
+			return activeEvent.typeOf(event);
+		}
+
 		if (!activeEvent.hasTypes || !event) {
 			return null;
 		}
@@ -346,6 +352,16 @@ export class Manager {
 			event.preventDefault();
 			event.stopPropagation();
 			event.stopImmediatePropagation();
+		}
+
+		if (activeEvent.perform) {
+			// Before the duplicate check: a second click on a copy button
+			// still copies, it just isn't recorded again.
+			try {
+				activeEvent.perform(event);
+			} catch (e) {
+				this.logger.error(e);
+			}
 		}
 
 		try {

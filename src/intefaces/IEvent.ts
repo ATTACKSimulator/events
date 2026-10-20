@@ -15,6 +15,11 @@ type IEvent = {
 	readonly source: Window | Document | null;
 	// check if the event is valid
 	isValid(event: Event): boolean;
+	// the data.type the event sends itself, instead of the input element's type
+	typeOf?(event?: Event): string | null;
+	// what the event does for the person before it is recorded (copying a
+	// command); runs on every valid occurrence, recorded or not
+	perform?(event?: Event): void;
 };
 
 export default IEvent;

@@ -1,5 +1,10 @@
 import IEvent from "../intefaces/IEvent";
 import ATSEvent from "./ATSEvent";
+import { COPY_COMMAND_ATTRIBUTE } from "./CommandCopied";
+
+// Elements that record an event of their own; a click on them is not also a
+// button_clicked.
+const OWN_EVENT_SELECTOR = [COPY_COMMAND_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
 
 export default class Click extends ATSEvent implements IEvent {
 	get trigger(): string {
@@ -25,6 +30,10 @@ export default class Click extends ATSEvent implements IEvent {
 	}
 
 	isValid(event: Event): boolean {
+		if (event?.target instanceof Element && event.target.closest(OWN_EVENT_SELECTOR)) {
+			return false;
+		}
+
 		if (event?.target instanceof HTMLAnchorElement) {
 			return this.validateAnchor(event.target);
 		}
