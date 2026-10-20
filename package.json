@@ -9,6 +9,7 @@
   "main": "dist/bundle.js",
   "scripts": {
     "lint": "eslint .",
+    "test": "vitest run",
     "build": "webpack",
     "start": "webpack --watch",
     "release": "webpack && bumpp --all"
@@ -24,10 +25,12 @@
     "bumpp": "^12.1.1",
     "eslint": "^10.8.0",
     "globals": "^17.8.0",
+    "jsdom": "^27.4.0",
     "terser-webpack-plugin": "^5.6.1",
     "ts-loader": "^9.6.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0",
+    "vitest": "^5.0.5",
     "webpack": "5.109.2",
     "webpack-cli": "^7.2.2"
   },
