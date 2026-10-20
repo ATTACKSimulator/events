@@ -76,7 +76,8 @@ same redirect once they finish or skip it.
 ```
 
 It runs on the events that would otherwise redirect: `button_clicked`,
-`form_submitted`, the permission events and the download/attachment events.
+`form_submitted`, the permission events, `command_copied`, `consent_granted`
+and the download/attachment events.
 Nothing changes when `tutorial` is left off.
 
 ### What it explains
@@ -131,3 +132,15 @@ value is used instead of any guess.
 | **location_accepted**     | manual + redirect | The events is triggered manually and should be run after a user accepts the location permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.      |
 | **notification_accepted** | manual + redirect | The events is triggered manually and should be run after a user accepts the notifications permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`. |
 | **clipboard_accepted**    | manual + redirect | The events is triggered manually and should be run after a user accepts the clipboard permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.     |
+| **command_copied**        | user + redirect   | ClickFix pages. The event gets triggered when a user clicks an element marked `data-ats-copy-command`: the command in the attribute (or, when it is empty, the element's own text) is copied to the clipboard and the event is sent with `type` `command`. The click is not also sent as `button_clicked`. After this event is sent, the webpage will redirect to `redirectUrl`. |
+| **consent_granted**       | user + redirect   | OAuth consent pages. The event gets triggered when a user clicks an element marked `data-ats-consent`; its `data-scopes` (e.g. `mail.read files.read`) are sent as the event's `type`. The click is not also sent as `button_clicked`. After this event is sent, the webpage will redirect to `redirectUrl`. |
+
+### ClickFix and consent pages
+
+```html
+<!-- ClickFix: copies the command, sends command_copied -->
+<button data-ats-copy-command="powershell -c &quot;echo verified&quot;">Copy</button>
+
+<!-- OAuth consent: sends consent_granted with type "mail.read files.read" -->
+<button data-ats-consent data-scopes="mail.read files.read">Allow</button>
+```
