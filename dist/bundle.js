@@ -486,6 +486,8 @@ const Submit_1 = __importDefault(__webpack_require__(/*! ./events/Submit */ "./s
 const Webcam_1 = __importDefault(__webpack_require__(/*! ./events/Webcam */ "./src/events/Webcam.ts"));
 const Location_1 = __importDefault(__webpack_require__(/*! ./events/Location */ "./src/events/Location.ts"));
 const Clipboard_1 = __importDefault(__webpack_require__(/*! ./events/Clipboard */ "./src/events/Clipboard.ts"));
+const CommandCopied_1 = __importDefault(__webpack_require__(/*! ./events/CommandCopied */ "./src/events/CommandCopied.ts"));
+const ConsentGranted_1 = __importDefault(__webpack_require__(/*! ./events/ConsentGranted */ "./src/events/ConsentGranted.ts"));
 const EventSender_1 = __importDefault(__webpack_require__(/*! ./EventSender */ "./src/EventSender.ts"));
 const Logger_1 = __importDefault(__webpack_require__(/*! ./Logger */ "./src/Logger.ts"));
 const i18n_1 = __webpack_require__(/*! ./i18n */ "./src/i18n/index.ts");
@@ -515,6 +517,8 @@ class Manager {
             "webcam_accepted": Webcam_1.default,
             "location_accepted": Location_1.default,
             "clipboard_accepted": Clipboard_1.default,
+            "command_copied": CommandCopied_1.default,
+            "consent_granted": ConsentGranted_1.default,
         };
         this.subscriptions = [];
         this.handlers = [];
@@ -632,6 +636,9 @@ class Manager {
      * @returns {string | null} - The type of the input element if found, otherwise null.
      */
     findType(activeEvent, event) {
+        if (activeEvent.typeOf) {
+            return activeEvent.typeOf(event);
+        }
         if (!activeEvent.hasTypes || !event) {
             return null;
         }
@@ -741,6 +748,16 @@ class Manager {
                 event.preventDefault();
                 event.stopPropagation();
                 event.stopImmediatePropagation();
+            }
+            if (activeEvent.perform) {
+                // Before the duplicate check: a second click on a copy button
+                // still copies, it just isn't recorded again.
+                try {
+                    activeEvent.perform(event);
+                }
+                catch (e) {
+                    this.logger.error(e);
+                }
             }
             try {
                 this.checkMultiple(activeEvent, event);
@@ -1169,6 +1186,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
+const CommandCopied_1 = __webpack_require__(/*! ./CommandCopied */ "./src/events/CommandCopied.ts");
+const ConsentGranted_1 = __webpack_require__(/*! ./ConsentGranted */ "./src/events/ConsentGranted.ts");
+// Elements that record an event of their own; a click on them is not also a
+// button_clicked.
+const OWN_EVENT_SELECTOR = [CommandCopied_1.COPY_COMMAND_ATTRIBUTE, ConsentGranted_1.CONSENT_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
 class Click extends ATSEvent_1.default {
     get trigger() {
         return "click";
@@ -1192,6 +1214,9 @@ class Click extends ATSEvent_1.default {
         return false;
     }
     isValid(event) {
+        if ((event === null || event === void 0 ? void 0 : event.target) instanceof Element && event.target.closest(OWN_EVENT_SELECTOR)) {
+            return false;
+        }
         if ((event === null || event === void 0 ? void 0 : event.target) instanceof HTMLAnchorElement) {
             return this.validateAnchor(event.target);
         }
@@ -1268,6 +1293,168 @@ class Clipboard extends ATSEvent_1.default {
     }
 }
 exports["default"] = Clipboard;
+
+
+/***/ },
+
+/***/ "./src/events/CommandCopied.ts"
+/*!*************************************!*\
+  !*** ./src/events/CommandCopied.ts ***!
+  \*************************************/
+(__unused_webpack_module, exports, __webpack_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.COPY_COMMAND_ATTRIBUTE = void 0;
+const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
+// ClickFix landing pages: the element that copies the command the fake
+// CAPTCHA asks the person to run. The attribute's value is the command; when
+// it is empty the element's own text is (a command box that copies itself).
+exports.COPY_COMMAND_ATTRIBUTE = "data-ats-copy-command";
+const findCopyElement = (event) => {
+    if (!((event === null || event === void 0 ? void 0 : event.target) instanceof Element)) {
+        return null;
+    }
+    return event.target.closest(`[${exports.COPY_COMMAND_ATTRIBUTE}]`);
+};
+const commandOf = (element) => {
+    const command = (element.getAttribute(exports.COPY_COMMAND_ATTRIBUTE) || "").trim();
+    return command || (element.textContent || "").trim();
+};
+/**
+ * Puts the text on the clipboard. The Clipboard API needs a secure context;
+ * plain-http landing pages fall back to the legacy copy command, which only
+ * works while the click is still being handled.
+ */
+const copyToClipboard = (text) => {
+    var _a;
+    if ((_a = navigator.clipboard) === null || _a === void 0 ? void 0 : _a.writeText) {
+        navigator.clipboard.writeText(text).catch(() => undefined);
+        return;
+    }
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    try {
+        field.select();
+        if (typeof document.execCommand === "function") {
+            document.execCommand("copy");
+        }
+    }
+    finally {
+        field.remove();
+    }
+};
+class CommandCopied extends ATSEvent_1.default {
+    get trigger() {
+        return "click";
+    }
+    get source() {
+        return window;
+    }
+    get name() {
+        return "command_copied";
+    }
+    get hasTypes() {
+        return false;
+    }
+    get redirectOnFinish() {
+        return true;
+    }
+    get isBlocking() {
+        return true;
+    }
+    get allowMultiple() {
+        return false;
+    }
+    isValid(event) {
+        const element = findCopyElement(event);
+        return !!element && this.basicValidation(element);
+    }
+    typeOf() {
+        return "command";
+    }
+    perform(event) {
+        const element = findCopyElement(event);
+        if (element) {
+            copyToClipboard(commandOf(element));
+        }
+    }
+}
+exports["default"] = CommandCopied;
+
+
+/***/ },
+
+/***/ "./src/events/ConsentGranted.ts"
+/*!**************************************!*\
+  !*** ./src/events/ConsentGranted.ts ***!
+  \**************************************/
+(__unused_webpack_module, exports, __webpack_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.CONSENT_ATTRIBUTE = void 0;
+const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
+// OAuth consent landing pages: the "Allow" / "Accept" element of the fake
+// app's access request. data-scopes lists what the app asked for, space
+// separated ("mail.read files.read"); it is sent as data.type.
+exports.CONSENT_ATTRIBUTE = "data-ats-consent";
+const findConsentElement = (event) => {
+    if (!((event === null || event === void 0 ? void 0 : event.target) instanceof Element)) {
+        return null;
+    }
+    return event.target.closest(`[${exports.CONSENT_ATTRIBUTE}]`);
+};
+const scopesOf = (element) => {
+    const scopes = ((element === null || element === void 0 ? void 0 : element.getAttribute("data-scopes")) || "").trim().split(/\s+/).filter(Boolean);
+    return scopes.length ? scopes.join(" ") : null;
+};
+class ConsentGranted extends ATSEvent_1.default {
+    get trigger() {
+        return "click";
+    }
+    get source() {
+        return window;
+    }
+    get name() {
+        return "consent_granted";
+    }
+    get hasTypes() {
+        return false;
+    }
+    get redirectOnFinish() {
+        return true;
+    }
+    get isBlocking() {
+        return true;
+    }
+    get allowMultiple() {
+        return false;
+    }
+    isValid(event) {
+        const element = findConsentElement(event);
+        return !!element && this.basicValidation(element);
+    }
+    typeOf(event) {
+        // Triggered by the page itself there is no click: read the scopes off
+        // the page's consent element.
+        const element = findConsentElement(event) || document.querySelector(`[${exports.CONSENT_ATTRIBUTE}]`);
+        return scopesOf(element);
+    }
+}
+exports["default"] = ConsentGranted;
 
 
 /***/ },
@@ -2151,6 +2338,10 @@ const strings = {
     perm_clipboard_body: "El porta-retalls sovint conté una contrasenya, un número de targeta o una adreça de criptomonedes que acabes de copiar. Una pàgina amb accés al porta-retalls pot llegir-lo, o canviar d'amagat el que hi enganxes.",
     perm_extension_title: "Has instal·lat una extensió del navegador",
     perm_extension_body: "Les extensions poden llegir i modificar totes les pàgines que visites, incloent-hi el correu i el banc. Instal·la-les només des de les botigues oficials i només quan sàpigues qui les publica.",
+    perm_command_title: "Has copiat una ordre que una pàgina et demanava executar",
+    perm_command_body: "Cap CAPTCHA, actualització o reparació real et demana prémer Win+R, obrir un terminal o enganxar una ordre. Executar el que aquesta pàgina ha posat al teu porta-retalls hauria permès a un atacant instal·lar programari maliciós a l'ordinador.",
+    perm_consent_title: "Has donat accés al teu compte a una aplicació desconeguda",
+    perm_consent_body: "En acceptar aquesta pantalla, l'aplicació pot llegir el teu correu o els teus fitxers sense saber la contrasenya, i canviar-la no l'atura. Comprova qui publica l'aplicació i què demana, i rebutja qualsevol sol·licitud que no hagis iniciat tu.",
     lesson_login_title: "El cadenat no vol dir que sigui segur",
     lesson_login_body: "La icona del cadenat o «https» només vol dir que la connexió està xifrada, no que el lloc sigui autèntic. Els llocs de phishing també fan servir xifratge. Confia en el nom del domini, no en el cadenat.",
     lesson_fraud_title: "Com protegir els teus diners",
@@ -2223,6 +2414,10 @@ const strings = {
     perm_clipboard_body: "In Ihrer Zwischenablage liegt oft ein gerade kopiertes Passwort, eine Kartennummer oder eine Krypto-Adresse. Eine Seite mit Zugriff auf die Zwischenablage kann das auslesen – oder unbemerkt austauschen, was Sie einfügen.",
     perm_extension_title: "Sie haben eine Browser-Erweiterung installiert",
     perm_extension_body: "Erweiterungen können jede Seite, die Sie besuchen, mitlesen und verändern – auch Ihre E-Mails und Ihr Online-Banking. Installieren Sie sie nur aus offiziellen Stores und nur dann, wenn Sie wissen, wer dahintersteht.",
+    perm_command_title: "Sie haben einen Befehl kopiert, den eine Webseite Sie ausführen lassen wollte",
+    perm_command_body: "Kein echtes CAPTCHA, kein Update und keine Fehlerbehebung verlangt, dass Sie Win+R drücken, ein Terminal öffnen oder einen Befehl einfügen. Hätten Sie ausgeführt, was diese Seite in Ihre Zwischenablage gelegt hat, hätte ein Angreifer Schadsoftware auf Ihrem Computer installieren können.",
+    perm_consent_title: "Sie haben einer unbekannten App Zugriff auf Ihr Konto gegeben",
+    perm_consent_body: "Mit dieser Zustimmung kann die App Ihre E-Mails oder Dateien lesen, ohne Ihr Passwort zu kennen – und ein neues Passwort hält sie nicht auf. Prüfen Sie, wer eine App veröffentlicht und welche Rechte sie verlangt, und lehnen Sie jede Anfrage ab, die Sie nicht selbst ausgelöst haben.",
     lesson_login_title: "Das Schloss-Symbol bedeutet nicht, dass die Seite sicher ist",
     lesson_login_body: "Das Schloss-Symbol oder „https“ bedeutet nur, dass die Verbindung verschlüsselt ist – nicht, dass die Website echt ist. Auch Phishing-Seiten nutzen Verschlüsselung. Vertrauen Sie dem Domainnamen, nicht dem Schloss.",
     lesson_fraud_title: "So schützen Sie Ihr Geld",
@@ -2295,6 +2490,10 @@ const strings = {
     perm_clipboard_body: "Το πρόχειρο συχνά περιέχει έναν κωδικό πρόσβασης, έναν αριθμό κάρτας ή μια διεύθυνση κρυπτονομισμάτων που μόλις αντιγράψατε. Μια σελίδα με πρόσβαση στο πρόχειρο μπορεί να διαβάσει το περιεχόμενό του — ή να αντικαταστήσει αθόρυβα αυτό που επικολλάτε.",
     perm_extension_title: "Εγκαταστήσατε μια επέκταση προγράμματος περιήγησης",
     perm_extension_body: "Οι επεκτάσεις μπορούν να διαβάζουν και να τροποποιούν κάθε σελίδα που επισκέπτεστε, συμπεριλαμβανομένων του e-mail και της τράπεζάς σας. Να τις εγκαθιστάτε μόνο από τα επίσημα καταστήματα και μόνο όταν γνωρίζετε ποιος τις εκδίδει.",
+    perm_command_title: "Αντιγράψατε μια εντολή που σας ζήτησε να εκτελέσετε μια ιστοσελίδα",
+    perm_command_body: "Κανένα πραγματικό CAPTCHA, καμία ενημέρωση ή επιδιόρθωση δεν σας ζητά να πατήσετε Win+R, να ανοίξετε ένα τερματικό ή να επικολλήσετε μια εντολή. Αν εκτελούσατε ό,τι έβαλε αυτή η σελίδα στο πρόχειρό σας, ένας επιτιθέμενος θα μπορούσε να εγκαταστήσει κακόβουλο λογισμικό στον υπολογιστή σας.",
+    perm_consent_title: "Δώσατε σε μια άγνωστη εφαρμογή πρόσβαση στον λογαριασμό σας",
+    perm_consent_body: "Με την αποδοχή αυτής της οθόνης, η εφαρμογή μπορεί να διαβάζει το e-mail ή τα αρχεία σας χωρίς να γνωρίζει ποτέ τον κωδικό σας — και η αλλαγή του κωδικού δεν τη σταματά. Ελέγξτε ποιος εκδίδει την εφαρμογή και τι ζητά, και απορρίψτε κάθε αίτημα που δεν ξεκινήσατε εσείς.",
     lesson_login_title: "Το λουκέτο δεν σημαίνει ότι η σελίδα είναι ασφαλής",
     lesson_login_body: "Το εικονίδιο του λουκέτου ή το «https» σημαίνει μόνο ότι η σύνδεσή σας είναι κρυπτογραφημένη — όχι ότι ο ιστότοπος είναι γνήσιος. Και οι ιστότοποι phishing χρησιμοποιούν κρυπτογράφηση. Εμπιστευτείτε το όνομα τομέα (domain), όχι το λουκέτο.",
     lesson_fraud_title: "Πώς να προστατεύσετε τα χρήματά σας",
@@ -2367,6 +2566,10 @@ const strings = {
     perm_clipboard_body: "Your clipboard often holds a password, card number, or crypto address you just copied. A page with clipboard access can read it — or silently swap what you paste.",
     perm_extension_title: "You installed a browser extension",
     perm_extension_body: "Extensions can read and change every page you visit, including your email and your bank. Install them only from official stores, and only when you know who publishes them.",
+    perm_command_title: "You copied a command a web page told you to run",
+    perm_command_body: "No real CAPTCHA, update or fix asks you to press Win+R, open a terminal or paste a command. Running what this page put on your clipboard would have let an attacker install malware on your computer.",
+    perm_consent_title: "You gave an unknown app access to your account",
+    perm_consent_body: "Accepting this screen lets the app read your email or files without ever knowing your password — changing your password doesn't stop it. Check who publishes an app and what it asks for, and decline any request you didn't start yourself.",
     lesson_login_title: "The padlock doesn't mean it's safe",
     lesson_login_body: "A padlock icon or \"https\" only means your connection is encrypted — not that the site is genuine. Phishing sites use encryption too. Trust the domain name, not the padlock.",
     lesson_fraud_title: "How to protect your money",
@@ -2439,6 +2642,10 @@ const strings = {
     perm_clipboard_body: "Tu portapapeles suele guardar una contraseña, un número de tarjeta o una dirección de criptomonedas que acabas de copiar. Una página con acceso al portapapeles puede leerlo o cambiar lo que pegas sin que lo notes.",
     perm_extension_title: "Instalaste una extensión del navegador",
     perm_extension_body: "Las extensiones pueden leer y modificar todas las páginas que visitas, incluidos tu correo y tu banco. Instálalas solo desde las tiendas oficiales y solo cuando sepas quién las publica.",
+    perm_command_title: "Copiaste un comando que una página te pidió ejecutar",
+    perm_command_body: "Ningún CAPTCHA, actualización o reparación real te pide presionar Win+R, abrir una terminal o pegar un comando. Ejecutar lo que esta página puso en tu portapapeles habría permitido a un atacante instalar malware en tu computadora.",
+    perm_consent_title: "Le diste a una aplicación desconocida acceso a tu cuenta",
+    perm_consent_body: "Al aceptar esta pantalla, la aplicación puede leer tu correo o tus archivos sin conocer tu contraseña, y cambiarla no la detiene. Verifica quién publica la aplicación y qué pide, y rechaza cualquier solicitud que no hayas iniciado tú.",
     lesson_login_title: "El candado no significa que sea seguro",
     lesson_login_body: "El ícono del candado o \"https\" solo significa que la conexión está cifrada, no que el sitio sea auténtico. Los sitios de phishing también usan cifrado. Confía en el nombre del dominio, no en el candado.",
     lesson_fraud_title: "Cómo proteger tu dinero",
@@ -2511,6 +2718,10 @@ const strings = {
     perm_clipboard_body: "En el portapapeles suele haber una contraseña, un número de tarjeta o una dirección de criptomonedas que acabas de copiar. Una página con acceso al portapapeles puede leerlo, o cambiar sin que te des cuenta lo que pegas.",
     perm_extension_title: "Has instalado una extensión del navegador",
     perm_extension_body: "Las extensiones pueden leer y modificar todas las páginas que visitas, incluidos tu correo y tu banco. Instálalas solo desde las tiendas oficiales y solo cuando sepas quién las publica.",
+    perm_command_title: "Has copiado un comando que una página te pidió ejecutar",
+    perm_command_body: "Ningún CAPTCHA, actualización o reparación real te pide pulsar Win+R, abrir una terminal o pegar un comando. Ejecutar lo que esta página puso en tu portapapeles habría permitido a un atacante instalar malware en tu ordenador.",
+    perm_consent_title: "Has dado a una aplicación desconocida acceso a tu cuenta",
+    perm_consent_body: "Al aceptar esta pantalla, la aplicación puede leer tu correo o tus archivos sin conocer tu contraseña, y cambiarla no la detiene. Comprueba quién publica la aplicación y qué pide, y rechaza cualquier solicitud que no hayas iniciado tú.",
     lesson_login_title: "El candado no significa que sea seguro",
     lesson_login_body: "El icono del candado o «https» solo significa que la conexión está cifrada, no que el sitio sea auténtico. Los sitios de phishing también usan cifrado. Confía en el nombre del dominio, no en el candado.",
     lesson_fraud_title: "Cómo proteger tu dinero",
@@ -2583,6 +2794,10 @@ const strings = {
     perm_clipboard_body: "Votre presse-papiers contient souvent un mot de passe, un numéro de carte ou une adresse de cryptomonnaie que vous venez de copier. Une page ayant accès au presse-papiers peut le lire — ou remplacer discrètement ce que vous collez.",
     perm_extension_title: "Vous avez installé une extension de navigateur",
     perm_extension_body: "Les extensions peuvent lire et modifier toutes les pages que vous visitez, y compris votre messagerie et votre banque. N'installez d'extensions que depuis les boutiques officielles, et uniquement lorsque vous savez qui les publie.",
+    perm_command_title: "Vous avez copié une commande qu'une page vous demandait d'exécuter",
+    perm_command_body: "Aucun vrai CAPTCHA, aucune mise à jour ni aucun dépannage ne vous demande d'appuyer sur Win+R, d'ouvrir un terminal ou de coller une commande. Exécuter ce que cette page a placé dans votre presse-papiers aurait permis à un attaquant d'installer un logiciel malveillant sur votre ordinateur.",
+    perm_consent_title: "Vous avez donné à une application inconnue l'accès à votre compte",
+    perm_consent_body: "En acceptant cet écran, l'application peut lire vos e-mails ou vos fichiers sans jamais connaître votre mot de passe — et le changer ne l'arrête pas. Vérifiez qui publie l'application et ce qu'elle demande, et refusez toute demande que vous n'avez pas initiée vous-même.",
     lesson_login_title: "Le cadenas ne veut pas dire que c'est sûr",
     lesson_login_body: "L'icône de cadenas ou la mention « https » signifie seulement que votre connexion est chiffrée — pas que le site est authentique. Les sites de phishing utilisent eux aussi le chiffrement. Fiez-vous au nom de domaine, pas au cadenas.",
     lesson_fraud_title: "Comment protéger votre argent",
@@ -2655,6 +2870,10 @@ const strings = {
     perm_clipboard_body: "A sua área de transferência muitas vezes guarda uma senha, um número de cartão ou um endereço de criptomoeda que você acabou de copiar. Uma página com esse acesso pode ler tudo isso — ou trocar discretamente o que você cola.",
     perm_extension_title: "Você instalou uma extensão do navegador",
     perm_extension_body: "Extensões podem ler e alterar todas as páginas que você visita, incluindo o seu e-mail e o seu banco. Instale extensões apenas das lojas oficiais e somente quando souber quem as publica.",
+    perm_command_title: "Você copiou um comando que uma página pediu para você executar",
+    perm_command_body: "Nenhum CAPTCHA, atualização ou correção de verdade pede para você apertar Win+R, abrir um terminal ou colar um comando. Executar o que esta página colocou na sua área de transferência teria permitido que um atacante instalasse malware no seu computador.",
+    perm_consent_title: "Você deu a um aplicativo desconhecido acesso à sua conta",
+    perm_consent_body: "Ao aceitar esta tela, o aplicativo pode ler o seu e-mail ou os seus arquivos sem nunca saber a sua senha — e trocar a senha não o impede. Confira quem publica o aplicativo e o que ele pede, e recuse qualquer solicitação que você não tenha iniciado.",
     lesson_login_title: "O cadeado não significa que é seguro",
     lesson_login_body: "O ícone de cadeado ou o \"https\" só significa que a conexão é criptografada — não que o site seja verdadeiro. Sites de phishing também usam criptografia. Confie no nome do domínio, não no cadeado.",
     lesson_fraud_title: "Como proteger o seu dinheiro",
@@ -2727,6 +2946,10 @@ const strings = {
     perm_clipboard_body: "A área de transferência guarda muitas vezes uma palavra-passe, um número de cartão ou um endereço de criptomoeda que acabou de copiar. Uma página com este acesso pode lê-la — ou trocar discretamente o que cola.",
     perm_extension_title: "Instalou uma extensão do navegador",
     perm_extension_body: "As extensões podem ler e alterar todas as páginas que visita, incluindo o seu e-mail e o seu banco. Instale-as apenas a partir de lojas oficiais e só quando souber quem as publica.",
+    perm_command_title: "Copiou um comando que uma página lhe pediu para executar",
+    perm_command_body: "Nenhum CAPTCHA, atualização ou correção verdadeira lhe pede para premir Win+R, abrir um terminal ou colar um comando. Executar o que esta página colocou na sua área de transferência teria permitido a um atacante instalar malware no seu computador.",
+    perm_consent_title: "Deu a uma aplicação desconhecida acesso à sua conta",
+    perm_consent_body: "Ao aceitar este ecrã, a aplicação pode ler o seu e-mail ou os seus ficheiros sem nunca saber a sua palavra-passe — e alterá-la não a trava. Confirme quem publica a aplicação e o que pede, e recuse qualquer pedido que não tenha iniciado.",
     lesson_login_title: "O cadeado não significa que é seguro",
     lesson_login_body: "Um ícone de cadeado ou o «https» significa apenas que a ligação é encriptada — não que o site seja genuíno. Os sites de phishing também usam encriptação. Confie no nome do domínio, não no cadeado.",
     lesson_fraud_title: "Como proteger o seu dinheiro",
@@ -2799,6 +3022,10 @@ const strings = {
     perm_clipboard_body: "În clipboard se află adesea o parolă, un număr de card sau o adresă crypto pe care tocmai ai copiat-o. O pagină cu acces la clipboard poate vedea tot ce ai copiat — sau poate schimba pe furiș ce lipești.",
     perm_extension_title: "Ai instalat o extensie de browser",
     perm_extension_body: "Extensiile pot citi și modifica fiecare pagină pe care o vizitezi, inclusiv e-mailul și contul tău bancar. Instalează-le doar din magazinele oficiale și doar când știi cine le publică.",
+    perm_command_title: "Ai copiat o comandă pe care o pagină ți-a cerut s-o rulezi",
+    perm_command_body: "Niciun CAPTCHA, nicio actualizare sau reparație reală nu îți cere să apeși Win+R, să deschizi un terminal sau să lipești o comandă. Dacă rulai ce a pus pagina în clipboard, un atacator ar fi putut instala malware pe calculatorul tău.",
+    perm_consent_title: "Ai dat unei aplicații necunoscute acces la contul tău",
+    perm_consent_body: "Acceptând acest ecran, aplicația îți poate citi e-mailurile sau fișierele fără să-ți știe parola — iar schimbarea parolei nu o oprește. Verifică cine publică aplicația și ce acces cere și refuză orice cerere pe care nu ai inițiat-o tu.",
     lesson_login_title: "Lacătul nu înseamnă că e sigur",
     lesson_login_body: "Pictograma cu lacăt sau „https” înseamnă doar că conexiunea este criptată — nu că site-ul este autentic. Și site-urile de phishing folosesc criptare. Ai încredere în numele domeniului, nu în lacăt.",
     lesson_fraud_title: "Cum îți protejezi banii",
@@ -2829,7 +3056,8 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.scanPage = void 0;
 const Identity_1 = __webpack_require__(/*! ./Identity */ "./src/tutorial/Identity.ts");
 const UrlAnalyzer_1 = __webpack_require__(/*! ./UrlAnalyzer */ "./src/tutorial/UrlAnalyzer.ts");
-const MALWARE_EVENTS = ["download_file_event", "file_opened", "file_open", "attachment_opened", "file_download"];
+// command_copied: the ClickFix command the person copied would have run malware.
+const MALWARE_EVENTS = ["download_file_event", "file_opened", "file_open", "attachment_opened", "file_download", "command_copied"];
 const PERMISSION_EVENTS = {
     "mic_accepted": "mic",
     "webcam_accepted": "webcam",
@@ -2837,6 +3065,8 @@ const PERMISSION_EVENTS = {
     "notification_accepted": "notification",
     "clipboard_accepted": "clipboard",
     "extension_installed": "extension",
+    "command_copied": "command",
+    "consent_granted": "consent",
 };
 // Phishing pages are usually sloppy clones: inputs outside of any <form>,
 // randomised attribute names, <div> elements acting as buttons and text
@@ -3194,7 +3424,11 @@ const scanPage = (triggerEventName, doc = document, declaredBrand) => {
         return { type, findings, permissionKind };
     }
     catch (_a) {
-        return { type: "fake_page", findings: [], permissionKind: PERMISSION_EVENTS[triggerEventName] || null };
+        return {
+            type: MALWARE_EVENTS.indexOf(triggerEventName) !== -1 ? "malware" : "fake_page",
+            findings: [],
+            permissionKind: PERMISSION_EVENTS[triggerEventName] || null,
+        };
     }
 };
 exports.scanPage = scanPage;
@@ -3874,6 +4108,8 @@ const ICONS = {
     location: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
     clipboard: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/></svg>`,
     extension: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><path d="M10 4a2 2 0 1 1 4 0v2h3a1 1 0 0 1 1 1v3h2a2 2 0 1 1 0 4h-2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4z"/></svg>`,
+    command: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 9l3 3-3 3M12 15h6"/></svg>`,
+    consent: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>`,
     done: `<svg viewBox="0 0 24 24" ${ICON_STROKE}><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>`,
 };
 const ARROW_ICON = "<svg viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"#1c0810\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 10.5V2.2\"/><path d=\"M2.2 6L6 2.2 9.8 6\"/></svg>";
@@ -4169,12 +4405,16 @@ const PERMISSION_STEPS = {
     notification: { titleKey: "perm_notification_title", bodyKey: "perm_notification_body", icon: "permission" },
     clipboard: { titleKey: "perm_clipboard_title", bodyKey: "perm_clipboard_body", icon: "clipboard" },
     extension: { titleKey: "perm_extension_title", bodyKey: "perm_extension_body", icon: "extension" },
+    command: { titleKey: "perm_command_title", bodyKey: "perm_command_body", icon: "command" },
+    consent: { titleKey: "perm_consent_title", bodyKey: "perm_consent_body", icon: "consent" },
 };
 const sortFindings = (findings) => {
     return [...findings].sort((a, b) => FINDING_ORDER.indexOf(a.kind) - FINDING_ORDER.indexOf(b.kind));
 };
 const lessonStep = (detection) => {
-    if (detection.permissionKind) {
+    // A copied ClickFix command is malware the person was about to run, not
+    // access they granted: it gets the malware lesson.
+    if (detection.permissionKind && detection.type !== "malware") {
         return { titleKey: "lesson_permission_title", bodyKey: "lesson_permission_body", target: "none", icon: "permission" };
     }
     switch (detection.type) {
