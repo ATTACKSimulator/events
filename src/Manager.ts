@@ -18,6 +18,7 @@ import Webcam from "./events/Webcam";
 import Location from "./events/Location";
 import Clipboard from "./events/Clipboard";
 import CommandCopied from "./events/CommandCopied";
+import ConsentGranted from "./events/ConsentGranted";
 
 import IEvent from "./intefaces/IEvent";
 
@@ -63,6 +64,7 @@ export class Manager {
 		"location_accepted": Location,
 		"clipboard_accepted": Clipboard,
 		"command_copied": CommandCopied,
+		"consent_granted": ConsentGranted,
 	};
 	private readonly browserInfoPromise: Promise<BrowserInfo>;
 	private readonly campaignInfo: ICampaignInfo;

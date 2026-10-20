@@ -1,10 +1,11 @@
 import IEvent from "../intefaces/IEvent";
 import ATSEvent from "./ATSEvent";
 import { COPY_COMMAND_ATTRIBUTE } from "./CommandCopied";
+import { CONSENT_ATTRIBUTE } from "./ConsentGranted";
 
 // Elements that record an event of their own; a click on them is not also a
 // button_clicked.
-const OWN_EVENT_SELECTOR = [COPY_COMMAND_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
+const OWN_EVENT_SELECTOR = [COPY_COMMAND_ATTRIBUTE, CONSENT_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
 
 export default class Click extends ATSEvent implements IEvent {
 	get trigger(): string {
