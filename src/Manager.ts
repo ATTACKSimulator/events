@@ -20,7 +20,7 @@ import Clipboard from "./events/Clipboard";
 import CommandCopied from "./events/CommandCopied";
 import ConsentGranted from "./events/ConsentGranted";
 
-import IEvent from "./intefaces/IEvent";
+import IEvent, { PermissionAnswer } from "./intefaces/IEvent";
 
 import { IEventPayloadDraft } from "./intefaces/IEventPayload";
 import Remote from "./Remote";
@@ -86,6 +86,7 @@ export class Manager {
 	private readonly tutorialSkippable: boolean;
 	private readonly locale?: string;
 	private tutorial: Tutorial | null = null;
+	private isAsking = false;
 
 	constructor(remote: Remote, { eventsToInclude = [], eventsToExclude = [], source, redirectUrl, shouldRedirect, extraPayload, debug = false, tutorial = false, tutorialSkippable = true, locale }: IOptions) {
 		this.logger = new Logger(debug);
@@ -317,6 +318,24 @@ export class Manager {
 		}
 	}
 
+	/**
+	 * Has the browser ask its own question, one at a time and never again once
+	 * the event is recorded. Runs up to the question within the click: the
+	 * browser asks only then.
+	 */
+	private async askPerson(activeEvent: IEvent): Promise<PermissionAnswer> {
+		if (this.isAsking || this.disabledEvents.includes(activeEvent.name)) {
+			return "refused";
+		}
+
+		this.isAsking = true;
+		try {
+			return await activeEvent.ask();
+		} finally {
+			this.isAsking = false;
+		}
+	}
+
 	private shouldSkipDedupedEvent(activeEvent: IEvent, event?: Event): boolean {
 		if (!activeEvent.shouldDedup || !event || !(event.target instanceof HTMLElement)) {
 			return false;
@@ -363,6 +382,16 @@ export class Manager {
 				activeEvent.perform(event);
 			} catch (e) {
 				this.logger.error(e);
+			}
+		}
+
+		if (event && activeEvent.ask) {
+			const answer = await this.askPerson(activeEvent);
+			if (answer === "unavailable") {
+				return this.executeEvent(this.getEvent("button_clicked"), event, false);
+			}
+			if (answer === "refused") {
+				return;
 			}
 		}
 

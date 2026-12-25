@@ -2,10 +2,15 @@ import IEvent from "../intefaces/IEvent";
 import ATSEvent from "./ATSEvent";
 import { COPY_COMMAND_ATTRIBUTE } from "./CommandCopied";
 import { CONSENT_ATTRIBUTE } from "./ConsentGranted";
+import Location from "./Location";
+import Notification from "./Notification";
+import Webcam from "./Webcam";
 
 // Elements that record an event of their own; a click on them is not also a
 // button_clicked.
 const OWN_EVENT_SELECTOR = [COPY_COMMAND_ATTRIBUTE, CONSENT_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
+// The same, where the browser can ask the person; elsewhere they are plain buttons.
+const PERMISSION_EVENTS = [new Webcam(), new Location(), new Notification()];
 
 export default class Click extends ATSEvent implements IEvent {
 	get trigger(): string {
@@ -32,6 +37,10 @@ export default class Click extends ATSEvent implements IEvent {
 
 	isValid(event: Event): boolean {
 		if (event?.target instanceof Element && event.target.closest(OWN_EVENT_SELECTOR)) {
+			return false;
+		}
+
+		if (PERMISSION_EVENTS.some(permissionEvent => permissionEvent.isValid(event))) {
 			return false;
 		}
 

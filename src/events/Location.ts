@@ -1,30 +1,27 @@
-import IEvent from "../intefaces/IEvent";
-import ATSEvent from "./ATSEvent";
+import { PermissionAnswer } from "../intefaces/IEvent";
+import PermissionEvent from "./PermissionEvent";
 
-export default class Location extends ATSEvent implements IEvent {
-	get trigger(): null {
-		return null;
-	}
-	get source(): null {
-		return null;
-	}
+// GeolocationPositionError.PERMISSION_DENIED
+const DENIED = 1;
+const POSITION_TIMEOUT_MS = 5000;
+
+export default class Location extends PermissionEvent {
 	get name(): string {
 		return "location_accepted";
 	}
-	get hasTypes(): boolean {
-		return false;
+	protected get permission(): string {
+		return "location";
 	}
-	get redirectOnFinish(): boolean {
-		return true;
-	}
-	get isBlocking(): boolean {
-		return true;
-	}
-	get allowMultiple(): boolean {
-		return false;
-	}
-	isValid(): boolean {
-		return true;
+	protected get isSupported(): boolean {
+		return typeof navigator.geolocation?.getCurrentPosition === "function";
 	}
 
+	ask(): Promise<PermissionAnswer> {
+		return new Promise(resolve => navigator.geolocation.getCurrentPosition(
+			() => resolve("granted"),
+			// any other error: allowed, but the device does not know where it is
+			error => resolve(error.code === DENIED ? "refused" : "granted"),
+			{ maximumAge: Infinity, timeout: POSITION_TIMEOUT_MS },
+		));
+	}
 }

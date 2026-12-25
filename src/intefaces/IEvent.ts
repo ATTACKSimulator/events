@@ -1,3 +1,7 @@
+// What the person answered to a question of the browser's own; "unavailable":
+// there was nothing to ask about (no camera).
+export type PermissionAnswer = "granted" | "refused" | "unavailable";
+
 type IEvent = {
 	readonly shouldDedup: boolean;
 	readonly trigger: string | null;
@@ -20,6 +24,9 @@ type IEvent = {
 	// what the event does for the person before it is recorded (copying a
 	// command); runs on every valid occurrence, recorded or not
 	perform?(event?: Event): void;
+	// a question of the browser's own: a click records the event only when the
+	// person allows it. Called while the click is being handled
+	ask?(): Promise<PermissionAnswer>;
 };
 
 export default IEvent;

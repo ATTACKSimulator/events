@@ -128,9 +128,9 @@ value is used instead of any guess.
 | **page_read**             | internal          | The event gets triggered automatically whenever a user stays on the page for at least 30 seconds. This event is useful for educational pages.                                       |
 | **form_submitted**        | user + redirect   | The events is triggered when a user submits a form. After this event is sent, the webpage will redirect to `redirectUrl`.                                                           |
 | **mic_accepted**          | manual + redirect | The events is triggered manually and should be run after a user accepts the microphone permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.    |
-| **webcam_accepted**       | manual + redirect | The events is triggered manually and should be run after a user accepts the webcam permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.        |
-| **location_accepted**     | manual + redirect | The events is triggered manually and should be run after a user accepts the location permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.      |
-| **notification_accepted** | manual + redirect | The events is triggered manually and should be run after a user accepts the notifications permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`. |
+| **webcam_accepted**       | user + redirect   | The event gets triggered when a user clicks an element marked `data-ats-permission="webcam"` and allows the webcam question the browser then asks; it can also be triggered manually. After this event is sent, the webpage will redirect to `redirectUrl`. |
+| **location_accepted**     | user + redirect   | The event gets triggered when a user clicks an element marked `data-ats-permission="location"` and allows the location question the browser then asks; it can also be triggered manually. After this event is sent, the webpage will redirect to `redirectUrl`. |
+| **notification_accepted** | user + redirect   | The event gets triggered when a user clicks an element marked `data-ats-permission="notification"` and allows the notifications question the browser then asks; it can also be triggered manually. After this event is sent, the webpage will redirect to `redirectUrl`. |
 | **clipboard_accepted**    | manual + redirect | The events is triggered manually and should be run after a user accepts the clipboard permissions prompt. After this event is sent, the webpage will redirect to `redirectUrl`.     |
 | **command_copied**        | user + redirect   | ClickFix pages. The event gets triggered when a user clicks an element marked `data-ats-copy-command`: the command in the attribute (or, when it is empty, the element's own text) is copied to the clipboard and the event is sent with `type` `command`. The click is not also sent as `button_clicked`. After this event is sent, the webpage will redirect to `redirectUrl`. |
 | **consent_granted**       | user + redirect   | OAuth consent pages. The event gets triggered when a user clicks an element marked `data-ats-consent`; its `data-scopes` (e.g. `mail.read files.read`) are sent as the event's `type`. The click is not also sent as `button_clicked`. After this event is sent, the webpage will redirect to `redirectUrl`. |
@@ -144,3 +144,17 @@ value is used instead of any guess.
 <!-- OAuth consent: sends consent_granted with type "mail.read files.read" -->
 <button data-ats-consent data-scopes="mail.read files.read">Allow</button>
 ```
+
+### Permission pages
+
+```html
+<!-- The browser asks its own question; allowed, sends webcam_accepted -->
+<button data-ats-permission="webcam">Turn on camera</button>
+<button data-ats-permission="location">Share my location</button>
+<button data-ats-permission="notification">Allow notifications</button>
+```
+
+Nothing of what the permission gives is used: the camera is turned off at once,
+the position is not read, no notification is shown. A refusal sends nothing and
+the person may click again. Where the browser cannot ask (no camera, no such
+function, a page that is not secure) the element is a button like any other.
