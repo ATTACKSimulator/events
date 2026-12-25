@@ -525,6 +525,7 @@ class Manager {
         this.disabledEvents = [];
         this.extraPayload = {};
         this.tutorial = null;
+        this.isAsking = false;
         this.logger = new Logger_1.default(debug);
         this.tutorialEnabled = tutorial;
         this.tutorialSkippable = tutorialSkippable;
@@ -714,6 +715,25 @@ class Manager {
             this.disabledEvents.push(name);
         }
     }
+    /**
+     * Has the browser ask its own question, one at a time and never again once
+     * the event is recorded. Runs up to the question within the click: the
+     * browser asks only then.
+     */
+    askPerson(activeEvent) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.isAsking || this.disabledEvents.includes(activeEvent.name)) {
+                return "refused";
+            }
+            this.isAsking = true;
+            try {
+                return yield activeEvent.ask();
+            }
+            finally {
+                this.isAsking = false;
+            }
+        });
+    }
     shouldSkipDedupedEvent(activeEvent, event) {
         if (!activeEvent.shouldDedup || !event || !(event.target instanceof HTMLElement)) {
             return false;
@@ -757,6 +777,15 @@ class Manager {
                 }
                 catch (e) {
                     this.logger.error(e);
+                }
+            }
+            if (event && activeEvent.ask) {
+                const answer = yield this.askPerson(activeEvent);
+                if (answer === "unavailable") {
+                    return this.executeEvent(this.getEvent("button_clicked"), event, false);
+                }
+                if (answer === "refused") {
+                    return;
                 }
             }
             try {
@@ -1188,9 +1217,14 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
 const CommandCopied_1 = __webpack_require__(/*! ./CommandCopied */ "./src/events/CommandCopied.ts");
 const ConsentGranted_1 = __webpack_require__(/*! ./ConsentGranted */ "./src/events/ConsentGranted.ts");
+const Location_1 = __importDefault(__webpack_require__(/*! ./Location */ "./src/events/Location.ts"));
+const Notification_1 = __importDefault(__webpack_require__(/*! ./Notification */ "./src/events/Notification.ts"));
+const Webcam_1 = __importDefault(__webpack_require__(/*! ./Webcam */ "./src/events/Webcam.ts"));
 // Elements that record an event of their own; a click on them is not also a
 // button_clicked.
 const OWN_EVENT_SELECTOR = [CommandCopied_1.COPY_COMMAND_ATTRIBUTE, ConsentGranted_1.CONSENT_ATTRIBUTE].map(attribute => `[${attribute}]`).join(", ");
+// The same, where the browser can ask the person; elsewhere they are plain buttons.
+const PERMISSION_EVENTS = [new Webcam_1.default(), new Location_1.default(), new Notification_1.default()];
 class Click extends ATSEvent_1.default {
     get trigger() {
         return "click";
@@ -1215,6 +1249,9 @@ class Click extends ATSEvent_1.default {
     }
     isValid(event) {
         if ((event === null || event === void 0 ? void 0 : event.target) instanceof Element && event.target.closest(OWN_EVENT_SELECTOR)) {
+            return false;
+        }
+        if (PERMISSION_EVENTS.some(permissionEvent => permissionEvent.isValid(event))) {
             return false;
         }
         if ((event === null || event === void 0 ? void 0 : event.target) instanceof HTMLAnchorElement) {
@@ -1712,31 +1749,25 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
-class Location extends ATSEvent_1.default {
-    get trigger() {
-        return null;
-    }
-    get source() {
-        return null;
-    }
+const PermissionEvent_1 = __importDefault(__webpack_require__(/*! ./PermissionEvent */ "./src/events/PermissionEvent.ts"));
+// GeolocationPositionError.PERMISSION_DENIED
+const DENIED = 1;
+const POSITION_TIMEOUT_MS = 5000;
+class Location extends PermissionEvent_1.default {
     get name() {
         return "location_accepted";
     }
-    get hasTypes() {
-        return false;
+    get permission() {
+        return "location";
     }
-    get redirectOnFinish() {
-        return true;
+    get isSupported() {
+        var _a;
+        return typeof ((_a = navigator.geolocation) === null || _a === void 0 ? void 0 : _a.getCurrentPosition) === "function";
     }
-    get isBlocking() {
-        return true;
-    }
-    get allowMultiple() {
-        return false;
-    }
-    isValid() {
-        return true;
+    ask() {
+        return new Promise(resolve => navigator.geolocation.getCurrentPosition(() => resolve("granted"), 
+        // any other error: allowed, but the device does not know where it is
+        error => resolve(error.code === DENIED ? "refused" : "granted"), { maximumAge: Infinity, timeout: POSITION_TIMEOUT_MS }));
     }
 }
 exports["default"] = Location;
@@ -1796,35 +1827,35 @@ exports["default"] = Microphone;
 
 "use strict";
 
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
-class Notification extends ATSEvent_1.default {
-    get trigger() {
-        return null;
-    }
-    get source() {
-        return null;
-    }
+const PermissionEvent_1 = __importDefault(__webpack_require__(/*! ./PermissionEvent */ "./src/events/PermissionEvent.ts"));
+class Notification extends PermissionEvent_1.default {
     get name() {
         return "notification_accepted";
     }
-    get hasTypes() {
-        return false;
+    get permission() {
+        return "notification";
     }
-    get redirectOnFinish() {
-        return true;
+    get isSupported() {
+        var _a;
+        return typeof ((_a = window.Notification) === null || _a === void 0 ? void 0 : _a.requestPermission) === "function";
     }
-    get isBlocking() {
-        return true;
-    }
-    get allowMultiple() {
-        return false;
-    }
-    isValid() {
-        return true;
+    ask() {
+        return __awaiter(this, void 0, void 0, function* () {
+            return (yield window.Notification.requestPermission()) === "granted" ? "granted" : "refused";
+        });
     }
 }
 exports["default"] = Notification;
@@ -2084,6 +2115,57 @@ exports["default"] = PageRead;
 
 /***/ },
 
+/***/ "./src/events/PermissionEvent.ts"
+/*!***************************************!*\
+  !*** ./src/events/PermissionEvent.ts ***!
+  \***************************************/
+(__unused_webpack_module, exports, __webpack_require__) {
+
+"use strict";
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.PERMISSION_ATTRIBUTE = void 0;
+const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
+// Landing pages that ask for a browser permission: the element whose click
+// makes the browser ask its own question. The attribute's value says for what.
+exports.PERMISSION_ATTRIBUTE = "data-ats-permission";
+/** Recorded when the person allows what the browser asks them. */
+class PermissionEvent extends ATSEvent_1.default {
+    get trigger() {
+        return "click";
+    }
+    get source() {
+        return window;
+    }
+    get hasTypes() {
+        return false;
+    }
+    get redirectOnFinish() {
+        return true;
+    }
+    get isBlocking() {
+        return true;
+    }
+    get allowMultiple() {
+        return false;
+    }
+    /** A page that is not secure is refused without a question: there, the element is one like any other. */
+    isValid(event) {
+        const element = (event === null || event === void 0 ? void 0 : event.target) instanceof Element ? event.target.closest(`[${exports.PERMISSION_ATTRIBUTE}]`) : null;
+        return (element === null || element === void 0 ? void 0 : element.getAttribute(exports.PERMISSION_ATTRIBUTE)) === this.permission
+            && this.basicValidation(element)
+            && window.isSecureContext
+            && this.isSupported;
+    }
+}
+exports["default"] = PermissionEvent;
+
+
+/***/ },
+
 /***/ "./src/events/Submit.ts"
 /*!******************************!*\
   !*** ./src/events/Submit.ts ***!
@@ -2139,35 +2221,49 @@ exports["default"] = Submit;
 
 "use strict";
 
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-const ATSEvent_1 = __importDefault(__webpack_require__(/*! ./ATSEvent */ "./src/events/ATSEvent.ts"));
-class Webcam extends ATSEvent_1.default {
-    get trigger() {
-        return null;
-    }
-    get source() {
-        return null;
-    }
+const PermissionEvent_1 = __importDefault(__webpack_require__(/*! ./PermissionEvent */ "./src/events/PermissionEvent.ts"));
+class Webcam extends PermissionEvent_1.default {
     get name() {
         return "webcam_accepted";
     }
-    get hasTypes() {
-        return false;
+    get permission() {
+        return "webcam";
     }
-    get redirectOnFinish() {
-        return true;
+    get isSupported() {
+        var _a;
+        return typeof ((_a = navigator.mediaDevices) === null || _a === void 0 ? void 0 : _a.getUserMedia) === "function";
     }
-    get isBlocking() {
-        return true;
-    }
-    get allowMultiple() {
-        return false;
-    }
-    isValid() {
-        return true;
+    ask() {
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                const stream = yield navigator.mediaDevices.getUserMedia({ video: true });
+                stream.getTracks().forEach(track => track.stop());
+                return "granted";
+            }
+            catch (e) {
+                switch (e.name) {
+                    case "NotFoundError":
+                        return "unavailable";
+                    case "NotReadableError": // allowed, but another program holds the camera
+                        return "granted";
+                    default:
+                        return "refused";
+                }
+            }
+        });
     }
 }
 exports["default"] = Webcam;
